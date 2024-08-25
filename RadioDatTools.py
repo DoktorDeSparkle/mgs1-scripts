@@ -13,11 +13,12 @@ This is the main script. See bottom for command arguments and how we parse the c
 
 Completed stuff:
 - Parses english and Japanese characters
-- Multiple outputs: Text (indented), Headers only, Iseeva style json (Dialogue only), XML heirarchical format
+- Multiple outputs: Headers only, Iseeva style json (Dialogue only), XML heirarchical format
 
 """
 
 import os, struct
+from datetime import datetime
 import radioDict 
 import argparse
 import xml.etree.ElementTree as ET
@@ -36,7 +37,6 @@ customGraphicsData = []
 
 ## Formatting Settings!
 
-indentToggle = True
 debugOutput = False
 splitCalls = False
 exportGraphics = False
@@ -65,7 +65,9 @@ def setRadioData(filename: str) -> bool:
 
 def setOutputFile(filename: str) -> bool:
     global output
-    output = open(f'{filename}.txt', 'w')
+    current_time = datetime.now().strftime("%H%M%S")
+    current_date = datetime.now().strftime("%Y-%m-%d") 
+    output = open(f'{filename}-{current_date}-{current_time}.log', 'w')
 
 def splitCall(offset: int, length: int) -> None:
     global radioData
@@ -99,12 +101,14 @@ freqList = [
     b'\x37\x05', # 140.85, Campbell
     b'\x37\x10', # 140.96, Mei Ling
     b'\x36\xbf', # 140.15, Meryl
-    b'\x36\xb7', # 141.12, Otacon
+    b'\x37\x20', # 141.12, Otacon
     b'\x37\x48', # 141.52, Nastasha
-    b'\x37\xac', # 142.52, Nastasha ACCIDENT
     b'\x37\x64', # 141.80, Miller
     b'\x36\xE0', # 140.48, Deepthroat
     b'\x36\xb7'  # 140.07, Staff, Integral exclusive
+    b'\x36\xbb', # 140.11, ????
+    b'\x36\xbc', # 140.12, ????
+    b'\x37\xac', # 142.52, Nastasha? ACCIDENT
 ]
 
 # Hashes for each radio file. I did not include Integral yet, as it won't suit the needs of this project. We'll need to write something to hash the files when ingested.
@@ -126,11 +130,6 @@ def commandToEnglish(hex: bytes) -> str:
         return commandNamesEng[hex]
     except:
         return f'BYTE {hex.hex()} WAS NOT DEFINED!!!!'
-    
-def indentLines() -> None: # Purely formatting help
-    if indentToggle == True:
-        for x in range(layerNum):
-            output.write('\t')
 
 # Analysis commands
 
@@ -158,14 +157,14 @@ def getLength(offset: int) -> int: # Returns COMMAND length, offset must be at t
     length = struct.unpack('>H', lengthBytes)[0]
     return length + 2
 
-def getLengthManually(offset: int) -> int: # Assumes it's a header ending in 80 XX XX 
+def getLengthManually(offset: int) -> int: # Assumes it's a header ending in 80 XX XX // FF starting the next block
     length = 0
     while True:
         length += 1
         if radioData[offset + length].to_bytes() == b'\xff' and radioData[offset + length - 3].to_bytes() == b'\x80' and not checkFreq(offset + length):
             return length
-        elif radioData[offset + length].to_bytes() == b'\xff' and radioData[offset + length - 1].to_bytes() == b'\x00' and radioData[offset + length + 1].to_bytes() in commandNamesEng:
-            return length
+        """elif radioData[offset + length].to_bytes() == b'\xff' and radioData[offset + length - 1].to_bytes() == b'\x00' and radioData[offset + length + 1].to_bytes() in commandNamesEng:
+            return length"""
 
 def getCallLength(offset: int) -> int: # Returns CALL length, offset must be at the freq bytes
     global radioData
@@ -263,11 +262,13 @@ def handleCommand(offset: int) -> int: # We get through the file! But needs refi
     global root
     global elementStack
 
-    # output.write(f'Offset is {offset}\n') # print for checking offset each loop
-    commandByte = radioData[offset + 1].to_bytes() # Could add .hex() to just give hex digits
+    # 0x31 does not have FF, we assume we're at the FF unless we see a 0x31!
+    if radioData[offset].to_bytes() == b'\x31':
+        commandByte = b'\x31'
+    else:
+        commandByte = radioData[offset + 1].to_bytes()
     
-    indentLines() # Indent before printing the command to our depth level.
-    output.write(commandToEnglish(commandByte))
+    output.write(f"{commandToEnglish(commandByte)} -- ")
 
     # We now deal with the byte
     match commandByte:
@@ -405,23 +406,44 @@ def handleCommand(offset: int) -> int: # We get through the file! But needs refi
             return length
 
         case b'\x10': # 
+            length = getLength(offset)
             header = getLengthManually(offset) # Maybe not ?
-            line = radioData[offset : offset + header]
-            containerLength = struct.unpack(">H", line[-2:len(line)])[0] - 3
-            length = header + struct.unpack('>H', line[header - 2 : header])[0] - 2 # We were preivously calculating length wrong, this is correct for the container
+            line = radioData[offset : offset + header] # - 4 because from the offset we read the 3rd and 4th bytes. 
+            lengthInner = struct.unpack('>H', line[header - 2 : header])[0] - 2 # We were preivously calculating length wrong, this is correct for the container
+            
+            """lengthA = getLength(offset)
+            lengthB = getLength(offset + header - 4) + header
+            lABytes = radioData[offset + 2: offset + 4]
+            lBBytes = radioData[offset + header - 2: offset + header]
+            if lengthA == lengthB - 3:
+                print(f'FF10 at offset {offset} length matched!')
+            else:
+                print(f'FF10 at offset {offset} length WAS NOT MATCHED!!! A: {lengthA}, {lABytes.hex()} B: {lengthB}, {lBBytes.hex()}')
+                """
 
-            output.write(f' -- Offset = {offset}, length = {length}, Content = {line.hex()}\n')
-            layerNum += 2
+            """output.write(f'Offset = {offset}, length = {length}, Content = {line.hex()}\n')
+            layerNum += 2"""
 
-            conditionalElement = ET.SubElement(elementStack[-1][0], commandToEnglish(commandByte), {
+            ifElement = ET.SubElement(elementStack[-1][0], commandToEnglish(commandByte), {
                 "offset": str(offset),
                 "length": str(length),
                 "header": str(header),
-                "containerLength": str(containerLength),
+                "containerLength": str(length),
                 "content": line.hex(),
             })
+
             checkElement(length)
-            elementStack.append((conditionalElement, length))
+            elementStack.append((ifElement, length))
+
+            doElement = ET.SubElement(elementStack[-1][0], "THEN_DO", {
+                "offset": str(offset + header),
+                "length": str(lengthInner),
+                "content": line.hex(),
+            })
+
+            checkElement(lengthInner)
+            elementStack.append((doElement, lengthInner))
+
             return header
         
         case b'\x11' | b'\x12': # Elseif, Else respectively
@@ -464,7 +486,6 @@ def handleCommand(offset: int) -> int: # We get through the file! But needs refi
         
         case b'\x31':
             # 31 passes offset as one before to match the command byte:
-            offset = offset + 1
             header = 6
             line = radioData[offset : offset + header]
             length = struct.unpack('>H', line[4 : 6])[0] + 4
@@ -560,7 +581,6 @@ def translateJapaneseHex(bytestring: bytes) -> str: # Needs fixins, maybe move t
 
 def extractRadioCallHeaders(outputFilename: str) -> None:
     offset = 0
-    global indentToggle
     global debugOutput
     global fileSize
     
@@ -595,12 +615,10 @@ def analyzeRadioFile(outputFilename: str) -> None: # Cant decide on a good name,
     global layerNum
     # Settings
     global debugOutput
-    global indentToggle
 
     global radioData
     global fileSize
     global output
-    nullCount = 0
     
     setOutputFile(outputFilename)
 
@@ -613,23 +631,20 @@ def analyzeRadioFile(outputFilename: str) -> None: # Cant decide on a good name,
         if len(elementStack) == 1 and not checkFreq(offset) and radioData[offset] != 255:
             length = handleUnknown(offset)
         elif radioData[offset].to_bytes() == b'\x31':
-            length = handleCommand(offset - 1) # offset shift for 0x31
+            length = handleCommand(offset) # offset shift for 0x31
             # length += 1 # Add this back from the offset change
         elif radioData[offset].to_bytes() == b'\x00': # Add logic to tally the nulls for reading ease
             if len(elementStack) == 1:
                 length = handleUnknown(offset) # This will go until we find a call frequency
                 offset += length
                 continue
-            indentLines()
             length = 1
-        elif radioData[offset].to_bytes() == b'\xFF': # Commands start with FF
-            nullCount = 0
+        elif radioData[offset].to_bytes() in [b'\xFF', b'\x31']: # Commands start with FF
             if radioData[offset + 1].to_bytes() == b'\x01':
                 length = handleCommand(offset)
             else:
                 length = handleCommand(offset)
         elif checkFreq(offset): # If we're at the start of a call
-            nullCount = 0
             handleCallHeader(offset)
             length = 11 # In this context, we only want the header
             layerNum = 1
@@ -640,16 +655,16 @@ def analyzeRadioFile(outputFilename: str) -> None: # Cant decide on a good name,
             offset += length
             continue
         
-            
-        offset += length
         checkStack = len(elementStack)
         checkElement(length)
         if radioData[offset] == b'\x00' and checkStack == len(elementStack): # If we handled a null and it did NOT remove an element:
             output.write(f"Null! (Main loop) offset = {offset}\n")
-            nullCount += 1
             if layerNum > 0:
                 layerNum -= 1
             nullElement = ET.SubElement(elementStack[-1][0], "Null", {"Offset": f'{offset}', "length": "1"})
+        
+        # Add length to offset for next loop
+        offset += length
 
     output.close()
 
@@ -675,7 +690,6 @@ if __name__ == '__main__':
     parser.add_argument('output', nargs="?", type=str, help="Output Filename (.txt)")
     parser.add_argument('-v', '--verbose', action='store_true', help="Write any errors to stdout for help parsing the file")
     parser.add_argument('-j', '--japanese', action='store_true', help="Toggles translation for Japanese text strings") # Remove later when issue with english resolved
-    parser.add_argument('-i', '--indent', action='store_true', help="Indents container blocks, WORK IN PROGRESS!")
     parser.add_argument('-s', '--split', action='store_true', help="Split calls into individual bin files")
     parser.add_argument('-H', '--headers', action='store_true', help="Extract call headers ONLY!")
     parser.add_argument('-g', '--graphics', action='store_true', help="export graphics")
@@ -697,9 +711,6 @@ if __name__ == '__main__':
 
     if args.verbose:
         debugOutput = True
-    
-    if args.indent:
-        indentToggle = True
     
     if args.split:
         splitCalls = True
