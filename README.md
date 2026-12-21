@@ -189,3 +189,7 @@ Starting December 2025, I am updating tutorials on my blog site. Please find the
 https://blog.mgs-undubbed.io/tutorials/
 
 I'll be keeping these up to date, and eventually will publish video walkthroughs. If you're in need of clarification, or instruction using the scripts, please reach out in the discord and I'll be happy to assist!
+
+## Executable patchers
+
+See [patchers/](patchers/README.md) for the 4-byte RADIO.DAT patches (Japanese and Integral).

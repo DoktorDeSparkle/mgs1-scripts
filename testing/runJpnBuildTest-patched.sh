@@ -116,10 +116,20 @@ fi
 cp -v workingFiles/jpn-d1/zmovie/ZMOVIE-new.STR build/jpn-d1/MGS/ZMOVIE.STR
 # 
 
+# Patch the executable for 4-byte RADIO.DAT size fields (myScripts/patchers/jpn).
+# Only when RADIO was recompiled with --long; an original RADIO.DAT needs the original exe.
+if [ "$SKIP_RADIO" = false ]; then
+    python3 myScripts/patchers/jpn/patch_slpm86111.py build-src/jpn-d1/MGS/SLPM_861.11 build/jpn-d1/MGS/SLPM_861.11_patched
+    sed 's|source="MGS/SLPM_861.11"|source="MGS/SLPM_861.11_patched"|' build/jpn-d1/rebuild.xml > build/jpn-d1/rebuild-patched.xml
+    REBUILD_XML=build/jpn-d1/rebuild-patched.xml
+else
+    REBUILD_XML=build/jpn-d1/rebuild.xml
+fi
+
 echo "READY TO BUILD ISO!"
 sleep 2
 
-mkpsxiso build/jpn-d1/rebuild-patched.xml -o mgsJpnMod-d1.bin -c mgsJpnMod-d1.cue -y
+mkpsxiso "$REBUILD_XML" -o mgsJpnMod-d1.bin -c mgsJpnMod-d1.cue -y
 # mkpsxiso build/jpn-d2/rebuild.xml -o mgsJpnMod-d2.bin -c mgsJpnMod-d2.cue -y
 if [ $(uname) = "Linux" ]; then 
     flatpak run org.duckstation.DuckStation mgsJpnMod-d1.cue >/dev/null 2>&1 ;
