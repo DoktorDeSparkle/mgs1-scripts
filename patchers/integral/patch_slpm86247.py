@@ -29,7 +29,11 @@ import os
 # =============================================================================
 
 EXPECTED_SIZE = 641024  # 0x9C800
-EXPECTED_SHA256 = "4b8252b65953a02021486406cfcdca1c7670d1d1a8f3cf6e750ef6e360dc3a2f"
+# Executables this patch is known to apply to (see patchers/README.md).
+SUPPORTED_SHA256 = {
+    "4b8252b65953a02021486406cfcdca1c7670d1d1a8f3cf6e750ef6e360dc3a2f":
+        "Integral SLPM_862.47 / SLPM_862.48 (identical files, discs 1 and 2)",
+}
 TEXT_START = 0x80010000
 FILE_HEADER_SIZE = 0x800
 
@@ -286,10 +290,13 @@ def main():
     print(f"SHA256: {orig_hash}")
     print(f"Size:   {len(data)} bytes (0x{len(data):X})")
 
-    if orig_hash != EXPECTED_SHA256:
-        print(f"WARNING: SHA256 does not match expected original!")
-        print(f"  Expected: {EXPECTED_SHA256}")
-        print(f"  Got:      {orig_hash}")
+    if orig_hash in SUPPORTED_SHA256:
+        print(f"Known:  {SUPPORTED_SHA256[orig_hash]}")
+    else:
+        print(f"WARNING: SHA256 is not in SUPPORTED_SHA256!")
+        for h, label in SUPPORTED_SHA256.items():
+            print(f"  Supported: {h}  {label}")
+        print(f"  Got:       {orig_hash}")
         print(f"  Continuing anyway — patch site verification will catch problems.")
     print()
 

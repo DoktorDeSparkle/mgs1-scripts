@@ -28,6 +28,12 @@ import os
 # =============================================================================
 
 EXPECTED_SIZE = 643072  # 0x9D000
+
+# Executables this patch is known to apply to (see patchers/README.md).
+SUPPORTED_SHA256 = {
+    "e3902d09992cb7f3f903a411743f27f65701089602931370e6b15b7532afb477":
+        "Japanese SLPM_861.11 / SLPM_861.12 (identical files, discs 1 and 2)",
+}
 TEXT_START = 0x80010000
 FILE_HEADER_SIZE = 0x800
 
@@ -265,6 +271,13 @@ def main():
     print(f"Input:  {input_path}")
     print(f"SHA256: {orig_hash}")
     print(f"Size:   {len(data)} bytes (0x{len(data):X})")
+    if orig_hash in SUPPORTED_SHA256:
+        print(f"Known:  {SUPPORTED_SHA256[orig_hash]}")
+    else:
+        print("WARNING: SHA256 is not in SUPPORTED_SHA256!")
+        for h, label in SUPPORTED_SHA256.items():
+            print(f"  Supported: {h}  {label}")
+        print("  Continuing anyway — patch site verification will catch problems.")
     print()
 
     original_data = bytes(data)  # keep for IPS diff
