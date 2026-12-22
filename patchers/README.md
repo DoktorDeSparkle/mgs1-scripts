@@ -39,8 +39,10 @@ Patched output, to confirm a run (the patch is deterministic):
 
 ### Not supported
 
-- **USA** (`SLUS_005.94`, `SLUS_007.76`): there is no patcher for USA yet. The
-  copy used for the undub work has SHA-256
+- **USA** (`SLUS_005.94`, `SLUS_007.76`): there is no patcher for USA, and none
+  is needed for the undub. If you need one, please
+  [open a GitHub issue](https://github.com/DoktorDeSparkle/mgs1-scripts/issues).
+  The copy used for the undub work has SHA-256
   `3342f75717c5134aec832547691c2354e67a253abfcfa9e0e823e2133bb1fc32`.
   Other USA revisions are not catalogued here.
 - **Integral VR disc** (`SLPM_862.49`, 630784 bytes): different executable.
