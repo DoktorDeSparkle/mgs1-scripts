@@ -54,3 +54,11 @@ Patched output, to confirm a run (the patch is deterministic):
 1. Run the patcher on the new executable and read the warnings.
 2. If every patch site verifies, test the result in game.
 3. Add the hash to `SUPPORTED_SHA256` in the patcher script and to the tables above.
+
+## Calls that are too long
+
+Without `--long`, `RadioDatRecompiler.py` refuses to write a RADIO.DAT when any
+call exceeds the 2-byte size limit (65535 bytes). It lists the calls, exits with
+code 2 and writes nothing, so `set -e` build scripts stop there. To build a
+deliberately broken disc for crash testing, pass `--allow-oversize` or set
+`RECOMPILER_ALLOW_OVERSIZE=1`; the call then gets a clamped `FFFF` size.

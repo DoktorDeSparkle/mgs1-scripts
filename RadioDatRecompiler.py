@@ -28,7 +28,7 @@ ROUND_TRIP = False
 
 # ==== Dependencies ==== #
 
-import os, struct, math
+import os, sys, struct, math
 import argparse
 import xml.etree.ElementTree as ET
 import StageDirTools.callsInStageDirFinder as stageTools
@@ -63,6 +63,11 @@ def createLength(payload_size: int) -> bytes:
 
 
 newOffsets = {}
+oversizeCalls = []      # (freq, offset, size) of calls too big for a 2-byte size field
+
+class OversizeCallError(Exception):
+    """A call does not fit the 2-byte size field and 4-byte sizes (--long) are off."""
+
 stageDirFilename = 'radioDatFiles/STAGE-jpn-d1.DIR' # Deprecated
 
 # ==== DEFS ==== #
@@ -564,6 +569,12 @@ def main(args=None):
         USE_LONG = True
         xmlFix.modded = True
 
+    # Calls over 65535 bytes get a clamped (wrong) size field when --long is off.
+    # By default that stops the build; --allow-oversize or RECOMPILER_ALLOW_OVERSIZE=1
+    # keeps the old behaviour (write FFFF and carry on) for deliberately broken test discs.
+    allowOversize = getattr(args, 'allow_oversize', False) or os.environ.get('RECOMPILER_ALLOW_OVERSIZE') == '1'
+    oversizeCalls.clear()
+
     # Read new radio source
     if args.prepare:
         print(f'WARNING: -p/--prepare is deprecated. Text encoding and length recomputation is now automatic. This flag is ignored.')
@@ -642,6 +653,7 @@ def main(args=None):
         # Build call header from named attrs with recalculated size field.
         if not USE_LONG and (2 + len(elemContent)) > 0xFFFF:
             print(f'ERROR: Call at freq {attrs.get("freq")} (offset {attrs.get("offset")}) payload is {len(elemContent)} bytes — exceeds 65535 size field limit!')
+            oversizeCalls.append((attrs.get("freq"), attrs.get("offset"), len(elemContent)))
 
         freq = getFreqbytes(attrs.get('freq'))
         unk1 = bytes.fromhex(attrs.get("unknownVal1"))
@@ -658,6 +670,17 @@ def main(args=None):
         newOffsets.update({int(call.attrib.get("offset")): (newCallOffset, callTotalSize)})
 
         outputContent += callData + graphicsBytes
+
+    if oversizeCalls:
+        listing = '\n'.join(f'    freq {f}  offset {o}  payload {n} bytes' for f, o, n in oversizeCalls)
+        if not allowOversize:
+            raise OversizeCallError(
+                f'{len(oversizeCalls)} call(s) are too long for the 2-byte size field (max 65535) and --long is off:\n'
+                f'{listing}\n'
+                f'  Nothing was written. Either build with --long and the patched executable (see patchers/),\n'
+                f'  shorten the call, or pass --allow-oversize (or set RECOMPILER_ALLOW_OVERSIZE=1) to write\n'
+                f'  the clamped FFFF size anyway. That produces a disc that crashes at those calls.')
+        print(f'WARNING: --allow-oversize: writing {len(oversizeCalls)} call(s) with a clamped FFFF size field:\n{listing}')
 
     # Final alignment pad at end of file if padded
     if PAD:
@@ -699,7 +722,12 @@ if __name__ == '__main__':
     parser.add_argument('-l', '--long', action='store_true', help="Write 4-byte size fields (USE_LONG=True) for use with the patched SLPM_862.47 executable.")
     parser.add_argument('-P', '--pad', action='store_true', help="Align each call to 0x800 boundaries (for Integral-format RADIO.DAT). Implied by --integral.")
     parser.add_argument('-I', '--integral', action='store_true', help="Integral disc mode: 0x800-aligned calls, 2-byte block index in STAGE.DIR. Implies --pad.")
+    parser.add_argument('--allow-oversize', action='store_true', help="Do not stop when a call exceeds the 2-byte size field without --long; write a clamped FFFF size (the call will crash in game). Also enabled by RECOMPILER_ALLOW_OVERSIZE=1.")
     parser.add_argument('-S', '--stageOut', nargs="?", type=str, help="Output for new STAGE.DIR file. Optional.")
     parser.add_argument('-R', '--roundtrip', action='store_true', help="For comparing recompilation checksums. All original text hexes are used!")
     
-    main()
+    try:
+        main()
+    except OversizeCallError as e:
+        print(f'ERROR: {e}', file=sys.stderr)
+        sys.exit(2)
